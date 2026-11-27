@@ -99,3 +99,33 @@ def test_update_without_baseline_is_an_error(project):
     folder, baseline = project
     assert run("update", folder, baseline) == 2
     assert not baseline.exists()
+
+
+def test_watch_passes_changes_to_output(project, monkeypatch, capsys):
+    folder, baseline = project
+    run("init", folder, baseline)
+    (folder / "a.txt").write_text("changed")
+    intervals = []
+
+    def fake_watch(check_once, interval, on_change, max_rounds=None):
+        intervals.append(interval)
+        on_change(check_once())
+
+    monkeypatch.setattr(cli.monitor, "watch", fake_watch, raising=False)
+
+    assert run("watch", folder, baseline, "--interval", "5") == 0
+    assert intervals == [5.0]
+    assert "text modified a.txt" in capsys.readouterr().out
+
+
+def test_watch_without_baseline_is_an_error(project):
+    folder, baseline = project
+    assert run("watch", folder, baseline) == 2
+
+
+@pytest.mark.parametrize("value", ["0", "-1", "abc"])
+def test_watch_rejects_bad_interval(project, value):
+    folder, baseline = project
+    with pytest.raises(SystemExit) as err:
+        run("watch", folder, baseline, "--interval", value)
+    assert err.value.code == 2

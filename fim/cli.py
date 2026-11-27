@@ -8,7 +8,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from fim import config, logger, report
+from fim import config, logger, monitor, report
 from fim.baseline import BaselineError, load_baseline, save_baseline
 from fim.comparer import compare
 from fim.scanner import scan
@@ -16,6 +16,14 @@ from fim.scanner import scan
 EXIT_OK = 0
 EXIT_CHANGES = 1
 EXIT_ERROR = 2
+
+
+def positive_float(text):
+    """argparse type for --interval, zero would make a busy loop."""
+    value = float(text)
+    if not value > 0:
+        raise argparse.ArgumentTypeError("must be greater than 0")
+    return value
 
 
 def build_parser():
@@ -46,6 +54,10 @@ def build_parser():
                    help="compare the folder with the baseline")
     sub.add_parser("update", parents=[common, output],
                    help="accept the current state as the new baseline")
+    watch = sub.add_parser("watch", parents=[common, output],
+                           help="check again every N seconds")
+    watch.add_argument("--interval", type=positive_float, default=10,
+                       help="seconds between checks (default: %(default)s)")
     return parser
 
 
@@ -107,10 +119,29 @@ def cmd_update(args):
     return EXIT_OK
 
 
+def cmd_watch(args):
+    """Repeat the check until the user presses Ctrl+C."""
+    # fail right away if there is no baseline, not after the first interval
+    load_baseline(args.baseline)
+
+    def check_once():
+        # the baseline is read every time, so "update" from another terminal
+        # works without restarting watch
+        return compare(load_baseline(args.baseline), take_snapshot(args))
+
+    def on_change(changes):
+        # flush so the output shows up immediately, also through a pipe
+        print(report.render(changes, args.format), flush=True)
+
+    monitor.watch(check_once, args.interval, on_change)
+    return EXIT_OK
+
+
 COMMANDS = {
     "init": cmd_init,
     "check": cmd_check,
     "update": cmd_update,
+    "watch": cmd_watch,
 }
 
 
