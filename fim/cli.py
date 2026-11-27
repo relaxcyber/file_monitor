@@ -44,6 +44,8 @@ def build_parser():
     sub.add_parser("init", parents=[common], help="create a baseline")
     sub.add_parser("check", parents=[common, output],
                    help="compare the folder with the baseline")
+    sub.add_parser("update", parents=[common, output],
+                   help="accept the current state as the new baseline")
     return parser
 
 
@@ -91,9 +93,24 @@ def cmd_check(args):
     return EXIT_CHANGES if changes else EXIT_OK
 
 
+def cmd_update(args):
+    """Accept the current state: show the changes and save a new baseline."""
+    # update needs an existing baseline, for the first one there is init
+    old = load_baseline(args.baseline)
+    records = take_snapshot(args)
+    changes = compare(old, records)
+    if changes:
+        print(report.render(changes, args.format))
+    save_baseline(records, args.baseline)
+    # stderr keeps stdout clean for json and csv output
+    print(f"baseline updated: {len(records)} file(s)", file=sys.stderr)
+    return EXIT_OK
+
+
 COMMANDS = {
     "init": cmd_init,
     "check": cmd_check,
+    "update": cmd_update,
 }
 
 

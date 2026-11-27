@@ -84,3 +84,18 @@ def test_baseline_inside_folder_is_not_reported(project):
     inside = folder / "baseline.json"
     run("init", folder, inside)
     assert run("check", folder, inside) == 0
+
+
+def test_update_accepts_changes(project):
+    folder, baseline = project
+    run("init", folder, baseline)
+    (folder / "new.txt").write_text("x")
+
+    assert run("update", folder, baseline) == 0
+    assert run("check", folder, baseline) == 0
+
+
+def test_update_without_baseline_is_an_error(project):
+    folder, baseline = project
+    assert run("update", folder, baseline) == 2
+    assert not baseline.exists()
